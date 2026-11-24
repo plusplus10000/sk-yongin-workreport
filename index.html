@@ -6347,12 +6347,30 @@ function applyRemoteData(d,stamp){
     setDriveMeta('driveLastFinishedLocalAt',String(Date.now()));
   }finally{applyingRemote=false}
 }
-async function pushLocal(file,silent=true,remoteKnown){
+// 작업일보/자동 동기화의 업로드는 한 번에 하나씩 처리합니다.
+// 큐에 대기하는 요청도 실행 직전에 새 서버 버전을 읽어 구버전 충돌을 방지합니다.
+let urigongReportUploadChain=Promise.resolve();
+let urigongReportUploadPending=0;
+function pushLocal(file,silent=true,remoteKnown){
+  const requestProject=currentProjectForAuth();
+  urigongReportUploadPending++;
+  const perform=()=>pushLocalSequential(file,silent,requestProject,remoteKnown!==undefined);
+  const request=urigongReportUploadChain.then(perform,perform);
+  urigongReportUploadChain=request.catch(()=>{});
+  return request.finally(()=>{urigongReportUploadPending=Math.max(0,urigongReportUploadPending-1)});
+}
+async function pushLocalSequential(file,silent,requestProject,hasRemoteKnown){
+  if(requestProject!==currentProjectForAuth())throw new Error('저장 대기 중 현장이 바뀌었습니다. 다시 확인해 주세요.');
+
   if(!canEditActiveProject())throw new Error('읽기 전용 기기는 공용저장소에 저장할 수 없습니다.');
-  // A manual save must also read the latest revision before sending any changes.
-  const remote=remoteKnown!==undefined?{data:remoteKnown,stamp:Number(getDriveMeta('driveLastRemoteStamp'))||0}:await fetchRemote();
+  // 서버 patch의 기준 리비전은 반드시 실제 서버의 최신 전체 자료에서 확인합니다.
+  // 자동 동기화의 과거 스냅샷이나 head의 data:null을 저장 기준으로 사용하지 않습니다.
+  const remote=await fetchRemote(true);
+  if(requestProject!==currentProjectForAuth())throw new Error('저장 도중 현장이 바뀌었습니다. 현재 현장을 다시 확인해 주세요.');
+  const baseRevision=Number(remote.revision ?? remote.data?.serverRevision)||0;
+  if(remote.file && baseRevision<=0)throw new Error('서버의 최신 버전 정보를 확인하지 못했습니다. 자료를 보호하기 위해 저장하지 않았습니다.');
   const last=Number(getDriveMeta('driveLastRemoteStamp'))||0;
-  if(remoteKnown===undefined&&remote.file&&remote.stamp>last+500&&getDriveMeta('driveLocalDirty')==='1'){
+  if(!hasRemoteKnown&&remote.file&&remote.stamp>last+500&&getDriveMeta('driveLocalDirty')==='1'){
     throw new Error('다른 기기의 최신 수정이 있습니다. 「공용저장소 연결」을 먼저 눌러 병합 여부를 확인해 주세요.');
   }
   const before=Number(getDriveMeta('driveLocalUpdatedAt'))||0;
@@ -6365,7 +6383,7 @@ async function pushLocal(file,silent=true,remoteKnown){
     if(!silent)alert('변경된 자료가 없습니다.');
     return;
   }
-  const r=await publicPost('patch',authPayload({baseRevision:Number(remote.data?.serverRevision)||0,changes}),90000);
+  const r=await publicPost('patch',authPayload({baseRevision,changes}),90000);
   const stamp=Date.parse(r.updatedAt||'')||Date.now();
   const changedDuringSave=(Number(getDriveMeta('driveLocalUpdatedAt'))||0)>before;
   setDriveMeta('driveLastRemoteStamp',String(stamp));
@@ -6385,6 +6403,7 @@ async function syncNow(reason='auto'){
   // 현장 접속권이 확인되기 전에 자동 동기화가 로컬 미저장 상태를 읽기전용으로 초기화하지 않도록 대기.
   if(typeof siteAccessHasActive==='function'&&siteAccessHasActive()&&typeof siteAccessMode!=='undefined'&&!['edit','readonly'].includes(siteAccessMode))return;
   if(typeof reportCloseActionBusy!=='undefined'&&reportCloseActionBusy){if(getDriveMeta('driveLocalDirty')==='1')scheduleAutoSync();return}
+  if(urigongReportUploadPending>0||(typeof urigongReportSaveBusy!=='undefined'&&urigongReportSaveBusy)){if(getDriveMeta('driveLocalDirty')==='1')scheduleAutoSync();return}
   if(!tokenValid()||syncBusy)return;syncBusy=true;
   const urigongInitialSyncAttempt=typeof urigongInitialLoadPending==='function'&&urigongInitialLoadPending();
   const slowNotice=setTimeout(()=>{
@@ -6393,6 +6412,7 @@ async function syncNow(reason='auto'){
   try{
     setDriveStatus('공용저장소에서 최신자료 확인 중...');
     const remote=await fetchRemote();
+    if(urigongReportUploadPending>0||(typeof urigongReportSaveBusy!=='undefined'&&urigongReportSaveBusy)){if(getDriveMeta('driveLocalDirty')==='1')scheduleAutoSync();return}
     const last=+(getDriveMeta('driveLastRemoteStamp')||0);
     const previousRevision=Number(getDriveMeta('driveLastRemoteRevision'))||0;
     const isRemoteChanged=!!remote.file && !remote.unchanged && (remote.revision>previousRevision || (!previousRevision&&remote.stamp>last+500));
