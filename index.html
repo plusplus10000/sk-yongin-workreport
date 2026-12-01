@@ -1985,6 +1985,10 @@ body.site-access-readonly #excelPage .excel-photo-slot{cursor:default}
   min-width:min(310px,95vw);min-height:270px;
   resize:both;overflow:auto;overscroll-behavior:contain;
 }
+/* 연장 탭 이름 수정 버튼(다른 탭/버튼 스타일에는 영향 없음) */
+#workModeTabs .mode-rename-btn{border:1px solid #a9d6b2;border-radius:0;background:#e0f5e3;color:#316b41;cursor:pointer;min-width:22px;padding:0 4px;font-size:12px;font-weight:800}
+#workModeTabs .mode-tab-wrap.active .mode-rename-btn{background:#bee9c7;border-color:#8cca99;color:#1d5c2d}
+#writePage .basic-info-headingbar #workModeTabs .mode-rename-btn{height:32px;min-height:32px;box-sizing:border-box;flex:0 0 auto}
 #deviceAdminModal .security-title{cursor:move;user-select:none;touch-action:none}
 #deviceAdminModal .security-title .security-close{cursor:pointer;touch-action:auto}
 @media(max-width:500px){#deviceAdminModal .security-box{width:94vw;min-width:min(260px,94vw);min-height:240px}}
@@ -4589,6 +4593,9 @@ let activePreviewTab='weekly';
 function selectPreviewTab(tab){
   document.querySelectorAll('#writePage .preview-tab').forEach(b=>{b.disabled=false;delete b.dataset.roleDisabled;delete b.dataset.reportLockDisabled});
   activePreviewTab=['slack','weekly','lunch','overtime'].includes(tab)?tab:'weekly';
+  // 왼쪽 미리보기의 연장 탭도 해당 날짜/번호의 사용자 지정 이름을 표시합니다.
+  const previewOvertimeNo=currentWorkType==='overtime'?currentOvertimeNo:(listOvertimeNumbers()[0]||1);
+  if($('overtimeTab'))$('overtimeTab').textContent=currentModeLabel('overtime',previewOvertimeNo);
   // 미리보기 탭 전환은 보고서 작성 모드나 저장 데이터와 독립적입니다.
   const writePage=document.getElementById('writePage');
   if(writePage)writePage.dataset.previewMode=activePreviewTab;
@@ -6718,10 +6725,38 @@ function workModeKey(date,site,trade,type,no){
 function getModeDrafts(){return safeParseJSON(projectGet('workModeDrafts'),{})||{}}
 function setModeDrafts(v){projectSet('workModeDrafts',JSON.stringify(v||{}))}
 function currentModeKey(){return workModeKey($('date')?.value,$('site')?.value,$('trade')?.value,currentWorkType,currentOvertimeNo)}
-function currentModeLabel(type=currentWorkType,no=currentOvertimeNo){
+// 연장 탭의 표시 이름은 작업일보 본문과 분리해서 서버 초안 저장소에만 기록합니다.
+// 이름 변경은 작업자료/집계/시간/마감 정보를 수정하지 않습니다.
+const URIGONG_OVERTIME_LABEL_PREFIX='__urigongOvertimeLabelV1__::';
+function overtimeLabelStorageKey(date,site,trade,no){
+  return URIGONG_OVERTIME_LABEL_PREFIX+workModeKey(date,site,trade,'overtime',no);
+}
+function currentModeLabel(type=currentWorkType,no=currentOvertimeNo,date=$('date')?.value,site=$('site')?.value,trade=$('trade')?.value){
   if(type==='lunch')return '중식OT';
   if(type!=='overtime')return '주간';
-  return no>1?'연장'+no:'연장';
+  const customized=getModeDrafts()[overtimeLabelStorageKey(date,site,trade,no)];
+  return typeof customized==='string'&&customized.trim()?customized.trim():(no>1?'연장'+no:'연장');
+}
+function renameOvertimeTab(no){
+  if(!canEditActiveProject())return alert('읽기 전용에서는 연장 탭 이름을 수정할 수 없습니다.');
+  const date=$('date')?.value,site=$('site')?.value,trade=$('trade')?.value;
+  if(!date||!site||!trade)return;
+  if(isStoredReportClosed(date,site,trade,'overtime',no))return alert('마감된 연장 작업일보입니다. 마감 해제 후 이름을 수정해 주세요.');
+  const before=currentModeLabel('overtime',no,date,site,trade);
+  const requested=prompt('연장 탭 이름을 입력해 주세요. (예: 연장/철야)',before);
+  if(requested===null)return;
+  const next=requested.trim();
+  if(!next)return alert('탭 이름을 입력해 주세요.');
+  if(next.length>24)return alert('탭 이름은 24자 이내로 입력해 주세요.');
+  if(next===before)return;
+  const drafts=getModeDrafts();
+  drafts[overtimeLabelStorageKey(date,site,trade,no)]=next;
+  setModeDrafts(drafts);
+  setDriveMeta('driveLocalDirty','1');
+  setDriveMeta('driveLocalUpdatedAt',String(Date.now()));
+  if(tokenValid())scheduleAutoSync();
+  updateWorkModeTabs();
+  if(typeof selectPreviewTab==='function')selectPreviewTab(activePreviewTab);
 }
 function normalizedReportsForRead(){
   const raw=safeParseJSON(projectGet('reports'),[])||[];
@@ -6831,7 +6866,7 @@ function updateWorkModeTabs(){
   h+=`<span class="mode-tab-wrap lunch-tab-wrap ${currentWorkType==='lunch'?'active':''}"><button type="button" class="work-mode-btn lunch-mode-btn" onclick="switchWorkMode('lunch',0)" title="주간 자료를 복사하되 데이터 집계에서 제외하는 별도 중식OT 보고서">중식OT</button><button type="button" class="mode-delete-btn lunch-delete-btn" title="중식OT 삭제" aria-label="중식OT 삭제" onclick="event.stopPropagation();deleteLunchOT()">−</button></span>`;
   nums.forEach(n=>{
     const active=currentWorkType==='overtime'&&currentOvertimeNo===n;
-    h+=`<span class="mode-tab-wrap ${active?'active':''}"><button type="button" class="work-mode-btn" onclick="switchWorkMode('overtime',${n})">${esc(currentModeLabel('overtime',n))}</button><button type="button" class="mode-delete-btn" title="${esc(currentModeLabel('overtime',n))} 삭제" onclick="event.stopPropagation();deleteOvertime(${n})">−</button></span>`;
+    h+=`<span class="mode-tab-wrap ${active?'active':''}"><button type="button" class="work-mode-btn" onclick="switchWorkMode('overtime',${n})">${esc(currentModeLabel('overtime',n))}</button><button type="button" class="mode-rename-btn" title="연장 탭 이름 수정" aria-label="${esc(currentModeLabel('overtime',n))} 이름 수정" onclick="event.stopPropagation();renameOvertimeTab(${n})">✎</button><button type="button" class="mode-delete-btn" title="${esc(currentModeLabel('overtime',n))} 삭제" onclick="event.stopPropagation();deleteOvertime(${n})">−</button></span>`;
   });
   h+=`<button type="button" class="overtime-add-btn" onclick="createOvertime()" title="연장 작업일보 추가" aria-label="연장 작업일보 추가">[+]</button>`;
   host.innerHTML=h;
@@ -6979,7 +7014,7 @@ function deleteOvertimeRecord(date,site,trade,no,fromSearch=false){
   let reports=safeParseJSON(projectGet('reports'),[])||[];
   reports=reports.filter(r=>!(r.date===date&&r.site===site&&r.trade===trade&&reportTypeOf(r)==='overtime'&&reportOvertimeNoOf(r)===n));
   projectSet('reports',JSON.stringify(reports));
-  const drafts=getModeDrafts();delete drafts[workModeKey(date,site,trade,'overtime',n)];setModeDrafts(drafts);
+  const drafts=getModeDrafts();delete drafts[workModeKey(date,site,trade,'overtime',n)];delete drafts[overtimeLabelStorageKey(date,site,trade,n)];setModeDrafts(drafts);
 
   if(currentWorkType==='overtime'&&currentOvertimeNo===n&&$('date')?.value===date&&$('site')?.value===site&&$('trade')?.value===trade){
     const w=findModeDraft(date,site,trade,'weekly',0)||findSavedReport(date,site,trade,'weekly',0);
@@ -7405,7 +7440,7 @@ async function searchReports(resetPage=false){
       const companyText=companies.map(c=>{const n=Object.values(c.jobs||{}).reduce((a,b)=>a+(+b||0),0);return `${c.name||'-'} ${n}명`}).join(', ');
       const equipment=equips.filter(e=>e.name&&(+e.qty||0)>0).map(e=>`${e.name} ${e.qty}대`).join(', ');
       const work=areas.map(a=>{const tasks=(a.tasks||[]).filter(Boolean).join(' / ');return [a.zone,a.note||'',tasks].filter(Boolean).join(' · ')}).filter(Boolean).join(' | ');
-      const wt=reportTypeOf(r),ot=reportOvertimeNoOf(r);out.push({r,total,companyText,equipment,work,workType:wt,overtimeNo:ot,typeLabel:currentModeLabel(wt,ot)});
+      const wt=reportTypeOf(r),ot=reportOvertimeNoOf(r);out.push({r,total,companyText,equipment,work,workType:wt,overtimeNo:ot,typeLabel:currentModeLabel(wt,ot,r.date,r.site,r.trade)});
     });
     out.sort((a,b)=>{const d=b.r.date.localeCompare(a.r.date);if(d)return d;if(a.workType!==b.workType)return a.workType==='weekly'?-1:1;return a.overtimeNo-b.overtimeNo});
     lastSearchResults=out;
