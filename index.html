@@ -4693,6 +4693,7 @@ function slackClosingLine(ds){
   const date=$('date')?.value,site=$('site')?.value,trade=$('trade')?.value;
   if(!date||!site||!trade)return base;
   const names=[],managers=[];
+  let closingLabel='',closingEnd='';
   const nums=typeof listOvertimeNumbers==='function'?listOvertimeNumbers(date,site,trade):[];
   nums.forEach(no=>{
     let overtimeState=null;
@@ -4706,6 +4707,13 @@ function slackClosingLine(ds){
     if(!overtimeState)return;
     const participating=(overtimeState.companies||[]).filter(c=>Object.values(c.jobs||{}).some(v=>Number(v)>0));
     if(!participating.length)return;
+    // Slack의 연장 이름·종료시각은 실제 투입된 연장 탭의 값을 사용합니다.
+    const currentTab=currentWorkType==='overtime'&&(+currentOvertimeNo||1)===no;
+    if(!closingLabel||currentTab){
+      const record=currentTab?null:(findModeDraft(date,site,trade,'overtime',no)||findSavedReport(date,site,trade,'overtime',no));
+      closingLabel=currentModeLabel('overtime',no,date,site,trade);
+      closingEnd=(currentTab?$('end')?.value:record?.end)||urigongDefaultWorkHours('overtime').end;
+    }
     participating.forEach(c=>{
       const name=String(c.name||'').trim();
       // 업체 표시명에 공백/기호/추가 설명이 있어도 제외 대상이 나오지 않도록 한다.
@@ -4720,7 +4728,7 @@ function slackClosingLine(ds){
     });
   });
   if(!names.length)return base;
-  return `${base} [연장(~19:30) :${names.join(', ')}]${managers.length?' 근무:'+managers.join(', '):''}`;
+  return `${base} [${closingLabel||'연장'}(~${closingEnd||'19:30'}) :${names.join(', ')}]${managers.length?' 근무:'+managers.join(', '):''}`;
 }
 // Slack 본문은 현재 입력 탭과 무관하게 같은 날짜/현장/공종의 주간 자료만 읽습니다.
 // 자료 선택 우선순위는 기존 switchWorkMode() 조회 원칙과 동일하며 저장/수정하지 않습니다.
