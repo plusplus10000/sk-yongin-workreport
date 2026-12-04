@@ -6156,7 +6156,7 @@ async function publicPost(action,payload={},timeoutMs=75000,options=null){
     if(postError)throw postError;
     throw new Error('공용저장소 응답 확인 실패. '+(lastGetError?.message||'서버 처리 결과를 확인할 수 없습니다.')+' 공용저장소 주소와 웹앱 배포 상태를 확인해 주세요.');
   };
-  // 현장 접속권 조회/유지/강제종료는 대용량 보고서 동기화 큐를 기다리지 않습니다.
+  // 현장 접속권 조회/상태 확인/강제종료는 대용량 보고서 동기화 큐를 기다리지 않습니다.
   // 서버에서는 LockService와 세션 검사로 편집권을 계속 보호합니다.
   if(['siteLockEnter','siteLockPulse','siteLockRequest','siteLockMasterForce','photoSharedConfigGet','photoSharedConfigSet'].includes(action))return run();
   const pending=publicStorePostQueue.then(run,run);
@@ -6694,8 +6694,8 @@ setTimeout(()=>{
 },0);
 // 다른 기기의 변경을 받기 위해 연결된 동안 20초마다 최신 상태 확인
 // 과도한 Apps Script 호출을 줄이기 위해, 백그라운드 조회는 60초 간격.
-setInterval(()=>{if(tokenValid()&&!syncBusy&&document.visibilityState==='visible')syncNow('poll')},60000);
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&tokenValid())syncNow('visible')});
+setInterval(()=>{if(tokenValid()&&!syncBusy&&document.visibilityState==='visible'&&!(typeof siteAccessHandoverV2!=='undefined'&&siteAccessHandoverV2&&siteAccessHasActive()))syncNow('poll')},60000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&tokenValid()&&!(typeof siteAccessHandoverV2!=='undefined'&&siteAccessHandoverV2&&siteAccessHasActive()))syncNow('visible')});
 
 // ===== 고정 로그인 비밀번호 제거: 기기등록 인증으로 대체 =====
 document.addEventListener('DOMContentLoaded',()=>{
@@ -11046,7 +11046,7 @@ async function urigongGuardNavigation(action){
  try{
   const choice=await urigongPendingSavePrompt();
   if(choice==='cancel')return;
-  if(choice==='save'){const ok=await urigongSaveReportWorkflow(true);if(!ok)return;}
+  if(choice==='save'){const ok=await urigongSaveReportWorkflow(true);if(!ok)return;if(typeof siteAccessHandoverV2!=='undefined'&&siteAccessHandoverV2&&typeof siteAccessMode!=='undefined'&&siteAccessMode==='none'&&!siteAccessHasActive())return;}
   if(choice==='discard')urigongDiscardUnsaved();
   action();setTimeout(urigongResetBaseline,90);
  }finally{urigongPendingDialogBusy=false;}
@@ -11101,6 +11101,8 @@ let siteAccessPageId='p_'+(typeof crypto!=='undefined'&&crypto.randomUUID?crypto
 let siteAccessSessionId=sessionStorage.getItem('urigongSiteAccessSession')||('s_'+(typeof crypto!=='undefined'&&crypto.randomUUID?crypto.randomUUID().replaceAll('-',''):Array.from({length:4},()=>Math.random().toString(36).slice(2)).join('').slice(0,32)));
 sessionStorage.setItem('urigongSiteAccessSession',siteAccessSessionId);
 let siteAccessMode='none',siteAccessProject='',siteAccessOwner='',siteAccessTimer=null,siteAccessBusy=false,siteAccessNavigating=false,siteAccessLastRequest='';
+// 편집권 인계 V2가 서버에서 확인된 경우에만 서버 호출 경량화를 활성화합니다.
+let siteAccessHandoverV2=false,siteAccessForceId='',siteAccessForceDeadline=0,siteAccessForceClock=null,siteAccessHandoverWait=null;
 const SITE_ACCESS_HANDOFF='urigongSiteAccessHandoff';
 function siteAccessMakeHandoff(project,mode,owner){
   // 현장 변경에 의한 location.reload 직후 서버 확인을 중복하지 않도록 1회 인계.
@@ -11143,6 +11145,113 @@ function siteAccessRender(){
  if(active&&['edit','readonly'].includes(siteAccessMode)&&typeof urigongInitialAfterSiteAccess==='function')urigongInitialAfterSiteAccess();
 }
 function siteAccessStopPulse(){if(siteAccessTimer){clearInterval(siteAccessTimer);siteAccessTimer=null}}
+function siteAccessStopHandoverWait(){if(siteAccessHandoverWait){clearInterval(siteAccessHandoverWait);siteAccessHandoverWait=null}sessionStorage.removeItem('urigongMasterHandoverWait')}
+function siteAccessClearForceNotice(){
+ if(siteAccessForceClock){clearInterval(siteAccessForceClock);siteAccessForceClock=null}
+ const el=document.getElementById('urigongForcedExitNotice');if(el)el.remove();
+ siteAccessForceId='';siteAccessForceDeadline=0;
+}
+function siteAccessForceExit(reason){
+ // 서버가 회수한 편집권은 다시 사용하지 않는다. 화면 이동만으로 서버 저장을 재시도하지 않는다.
+ const project=siteAccessProject;
+ siteAccessStopPulse();siteAccessClearForceNotice();siteAccessStopHandoverWait();
+ if(project)setDriveMeta('driveLocalDirty','0');
+ siteAccessMode='lost';siteAccessRender();
+ sessionStorage.removeItem(SITE_ACCESS_HANDOFF);sessionStorage.removeItem('siteAccessOwnerProject');
+ sessionStorage.removeItem('activeProject');sessionStorage.removeItem('openProjectAfterReload');
+ siteAccessSessionId='s_'+(typeof crypto!=='undefined'&&crypto.randomUUID?crypto.randomUUID().replaceAll('-',''):Array.from({length:4},()=>Math.random().toString(36).slice(2)).join('').slice(0,32));
+ sessionStorage.setItem('urigongSiteAccessSession',siteAccessSessionId);
+ siteAccessProject='';siteAccessOwner='';siteAccessMode='none';siteAccessNavigating=false;
+ document.body.classList.add('site-home-mode');window.scrollTo(0,0);siteAccessRender();
+ void siteShowDialog('현장 접속 종료',reason||'편집권이 종료되어 현장선택 화면으로 이동했습니다.');
+}
+async function siteAccessFinalizeAfterSave(){
+ if(siteAccessMode!=='edit'||!siteAccessForceDeadline)return;
+ try{
+   const r=await publicPost('siteLockRelease',authPayload({project:siteAccessProject,siteSessionId:siteAccessSessionId,sitePageId:siteAccessPageId}),19000);
+   if(!r.released)throw new Error('편집권 반납을 서버에서 확인하지 못했습니다.');
+   siteAccessForceExit('보고서 저장이 완료되어 편집권을 반납했습니다.');
+ }catch(e){alert('보고서는 저장되었지만 편집권 반납 확인이 필요합니다.\n'+e.message)}
+}
+async function siteAccessSaveAndLeave(){
+ if(siteAccessMode!=='edit'||!siteAccessForceDeadline)return;
+ // 기존 보고서 저장 버튼과 동일한 저장 흐름. 성공 시 아래 래퍼가 자동으로 편집권 반납.
+ await urigongSaveReportWorkflow(false);
+}
+// 사용자가 팝업 버튼이 아닌 기존 '보고서 저장' 버튼을 눌러도 같은 인계 규칙 적용.
+// 저장이 이미 성공했을 때만 편집권 종료를 요청한다.
+const siteAccessOriginalSaveWorkflow=urigongSaveReportWorkflow;
+urigongSaveReportWorkflow=async function(...args){
+ const saved=await siteAccessOriginalSaveWorkflow.apply(this,args);
+ if(saved===true&&siteAccessHandoverV2&&siteAccessMode==='edit'){
+   if(!siteAccessForceDeadline){
+     // 마스터가 강제종료를 요청한 직후에도 저장을 놓치지 않도록 1회 상태 확인.
+     try{
+       const r=await publicPost('siteLockPulse',authPayload({project:siteAccessProject,siteSessionId:siteAccessSessionId,sitePageId:siteAccessPageId}),19000);
+       if(r.forcePending)siteAccessShowForceNotice(r);
+       else if(r.mode!=='edit'){siteAccessForceExit('서버에서 현장 편집권이 종료되었습니다.');return saved;}
+     }catch(e){console.warn('저장 직후 편집권 상태 확인:',e.message)}
+   }
+   if(siteAccessForceDeadline)await siteAccessFinalizeAfterSave();
+ }
+ return saved;
+};
+function siteAccessForceTick(){
+ if(!siteAccessForceDeadline||siteAccessMode!=='edit')return;
+ const remain=Math.max(0,Math.ceil((siteAccessForceDeadline-Date.now())/1000));
+ const mm=String(Math.floor(remain/60)).padStart(2,'0'),ss=String(remain%60).padStart(2,'0');
+ const timer=document.getElementById('urigongForcedExitCountdown');if(timer)timer.textContent=mm+':'+ss;
+ if(remain===0)siteAccessForceExit('3분의 저장 시간이 종료되어 편집권이 강제 회수되었습니다.\n저장하지 않은 자료는 서버에 반영되지 않을 수 있습니다.');
+}
+function siteAccessShowForceNotice(r){
+ if(!siteAccessHandoverV2||!r.forcePending||!r.forceDeadlineAt)return;
+ const id=String(r.forceId||r.forceDeadlineAt),deadline=Number(r.forceDeadlineAt);
+ if(!Number.isFinite(deadline))return;
+ if(siteAccessForceId===id){siteAccessForceDeadline=deadline;siteAccessForceTick();return}
+ siteAccessForceId=id;siteAccessForceDeadline=deadline;
+ let notice=document.getElementById('urigongForcedExitNotice');
+ if(!notice){
+   notice=document.createElement('div');notice.id='urigongForcedExitNotice';
+   notice.setAttribute('role','alertdialog');notice.setAttribute('aria-label','편집권 강제종료 안내');
+   notice.style.cssText='position:fixed;z-index:999998;left:50%;top:50%;transform:translate(-50%,-50%);width:min(460px,calc(100vw - 24px));background:#fff;color:#13233a;border:2px solid #d89621;border-radius:12px;padding:20px;box-shadow:0 0 0 200vmax rgba(0,0,0,.45),0 10px 30px rgba(0,0,0,.25);text-align:center;';
+   notice.innerHTML='<strong style="display:block;font-size:18px;margin-bottom:12px">마스터 강제종료 안내</strong><p style="white-space:pre-line;line-height:1.8;margin:0 0 10px">보고서를 저장하세요.\n미저장 시 3분 후 강제종료됩니다.\n저장하지 않은 자료는 서버에 반영되지 않을 수 있습니다.</p><strong id="urigongForcedExitCountdown" style="display:block;font-size:28px;margin:12px 0">03:00</strong><button type="button" class="btn primary" id="urigongForceSaveBtn">보고서 저장 후 종료</button> <button type="button" class="btn" id="urigongForceContinueBtn">작성 계속하기</button>';
+   document.body.appendChild(notice);
+   document.getElementById('urigongForceSaveBtn').addEventListener('click',()=>{void siteAccessSaveAndLeave()});
+   document.getElementById('urigongForceContinueBtn').addEventListener('click',()=>{
+     // 입력은 계속할 수 있게 창을 접고, 카운트다운과 저장 버튼은 화면에 남깁니다.
+     notice.style.cssText='position:fixed;z-index:999998;bottom:12px;right:12px;left:auto;top:auto;transform:none;width:min(370px,calc(100vw - 24px));background:#fff;color:#13233a;border:2px solid #d89621;border-radius:10px;padding:12px;box-shadow:0 5px 18px rgba(0,0,0,.22);text-align:center;';
+     document.getElementById('urigongForceContinueBtn').style.display='none';
+   });
+ }
+ siteAccessForceTick();if(!siteAccessForceDeadline||siteAccessMode!=='edit')return;
+ if(siteAccessForceClock)clearInterval(siteAccessForceClock);
+ siteAccessForceClock=setInterval(siteAccessForceTick,1000);
+}
+function siteAccessStartHandoverWait(project){
+ siteAccessStopHandoverWait();
+ if(!siteAccessHandoverV2||!isMasterDevice()||!project)return;
+ sessionStorage.setItem('urigongMasterHandoverWait',project);
+ let checking=false;
+ const check=async()=>{
+   if(checking||!siteAccessHasActive()||siteAccessProject!==project||siteAccessMode==='edit')return;
+   checking=true;
+   try{
+     const r=await siteAccessEnter(project);
+     if(r.mode==='edit'){
+       // 마스터의 편집창은 마지막 서버 저장본을 확인한 후에만 열린다.
+       const remote=await fetchRemote(true);
+       if(remote.file)applyRemoteData(remote.data,remote.stamp);
+       siteAccessMode='edit';siteAccessOwner=r.owner||'';siteAccessRender();siteAccessStartPulse();
+       siteAccessStopHandoverWait();
+       await siteShowDialog('편집권 인계 완료','기존 편집자의 작업이 종료되었습니다.\n서버 최신자료를 불러와 편집할 수 있습니다.');
+     }
+   }catch(e){console.warn('마스터 편집권 인계 확인:',e.message)}
+   finally{checking=false}
+ };
+ siteAccessHandoverWait=setInterval(check,15000);
+ void check();
+}
+
 function siteAccessFastRelease(project=siteAccessProject){
  if(!project||siteAccessMode!=='edit'||!tokenValid())return;
  const body={action:'siteLockRelease',requestId:makePublicRequestId(),deviceId:getDeviceId(),deviceToken:getDeviceToken(),project,siteSessionId:siteAccessSessionId,sitePageId:siteAccessPageId};
@@ -11152,6 +11261,7 @@ function siteAccessFastRelease(project=siteAccessProject){
 async function siteAccessEnter(project){
  if(!tokenValid())throw new Error('등록기기 인증 및 공용저장소 연결이 필요합니다.');
  const r=await publicPost('siteLockEnter',authPayload({project,siteSessionId:siteAccessSessionId,sitePageId:siteAccessPageId}),19000);
+ if(r&&r.lockProtocol==='handoffV2')siteAccessHandoverV2=true;
  if(!r||!['edit','readonly','blocked'].includes(r.mode))throw new Error('접속권 확인 응답이 올바르지 않습니다. 공용저장소 Code.gs를 업데이트했는지 확인해 주세요.');
  return r;
 }
@@ -11171,11 +11281,24 @@ enterProjectPage=async function(project,page){
  try{
    const r=await siteAccessEnter(project);
    if(r.mode==='blocked'){await siteShowDialog(project+' · 접속 불가',siteAccessOwnerMessage(r.owner));return}
-   if(r.mode==='readonly'&&r.owner&&siteAccessShouldWarn(project))await siteShowDialog(project+' · 읽기전용',siteAccessOwnerMessage(r.owner)+(isMasterDevice()?'\n마스터는 읽기전용으로 접속합니다. 강제종료는 설정 → 기기등록 관리에서 할 수 있습니다.':'\n관리자는 읽기전용으로 접속합니다.'));
+   if(r.mode==='readonly'&&r.owner&&isMasterDevice()&&siteAccessHandoverV2){
+     const choice=await siteShowDialog(project+' · 기존 편집자 작업 중',siteAccessOwnerMessage(r.owner)+'\n마스터만 강제종료를 요청할 수 있습니다.',false,[{value:'read',label:'읽기전용 입장'},{value:'force',label:'강제종료 요청',primary:true}]);
+     if(choice.action==='force'){
+       const pw=prompt('마스터 비밀번호를 입력하세요.\n기존 편집자에게 저장 안내 후 3분의 저장 시간을 부여합니다.');
+       if(!pw)return;
+       try{
+         const forced=await publicPost('siteLockMasterForce',authPayload({project,masterPassword:pw,targetDeviceId:r.ownerDeviceId||''}),25000);
+         if(!forced.pending)throw new Error('3분 강제종료 예약을 서버에서 확인하지 못했습니다.');
+         sessionStorage.setItem('urigongMasterHandoverWait',project);
+         await siteShowDialog('3분 저장 안내 요청됨','기존 편집자에게 저장 안내를 전달합니다.\n편집권이 반납되면 마스터에게 최신 서버 자료를 불러옵니다.');
+       }catch(e){await siteShowDialog('강제종료 요청 실패',e.message);return}
+     }
+   }else if(r.mode==='readonly'&&r.owner&&siteAccessShouldWarn(project))await siteShowDialog(project+' · 읽기전용',siteAccessOwnerMessage(r.owner)+(isMasterDevice()?'\n마스터는 읽기전용으로 접속합니다. 강제종료는 설정 → 기기등록 관리에서 할 수 있습니다.':'\n관리자는 읽기전용으로 접속합니다.'));
    if(siteAccessProject&&siteAccessProject!==project&&siteAccessMode==='edit')siteAccessFastRelease(siteAccessProject);
    siteAccessProject=project;siteAccessMode=r.mode;siteAccessOwner=r.owner||'';
    sessionStorage.setItem('siteAccessOwnerProject',project);
    siteAccessRender();siteAccessStartPulse();
+   if(siteAccessHandoverV2&&sessionStorage.getItem('urigongMasterHandoverWait')===project&&r.mode==='readonly'&&siteAccessHasActive())siteAccessStartHandoverWait(project);
    siteAccessNavigating=!(siteAccessHasActive()&&sessionStorage.getItem('activeProject')===project);
    if(siteAccessNavigating)siteAccessMakeHandoff(project,r.mode,r.owner||'');
    siteOriginalEnterProjectPage(project,page);
@@ -11183,7 +11306,21 @@ enterProjectPage=async function(project,page){
  finally{siteAccessBusy=false}
 };
 const siteOriginalGoSiteHome=goSiteHome;
-goSiteHome=async function(){const result=await siteOriginalGoSiteHome();siteAccessRender();return result};
+goSiteHome=async function(){
+ const previous=siteAccessProject,owned=siteAccessMode==='edit';
+ const result=await siteOriginalGoSiteHome();
+ if(result===true){
+   siteAccessStopPulse();siteAccessStopHandoverWait();siteAccessClearForceNotice();
+   if(owned&&previous){
+     if(siteAccessHandoverV2){
+       try{await publicPost('siteLockRelease',authPayload({project:previous,siteSessionId:siteAccessSessionId,sitePageId:siteAccessPageId}),19000)}
+       catch(e){console.warn('정상 종료 후 편집권 반납 재시도:',e.message);siteAccessFastRelease(previous)}
+     }else siteAccessFastRelease(previous);
+   }
+   siteAccessProject='';siteAccessMode='none';siteAccessOwner='';
+ }
+ siteAccessRender();return result;
+};
 const siteOriginalCanEdit=canEditActiveProject;
 canEditActiveProject=function(){return siteOriginalCanEdit()&&(!siteAccessHasActive()||(siteAccessMode==='edit'&&siteAccessProject===sessionStorage.getItem('activeProject')))};
 const siteOriginalCanEditProject=canEditProject;
@@ -11200,6 +11337,7 @@ function siteAccessStartPulse(){
        const r=await publicPost('siteLockPulse',authPayload({project:pulseProject,siteSessionId:siteAccessSessionId,sitePageId:siteAccessPageId}),19000);
        if(pulseProject!==siteAccessProject||siteAccessMode!=='edit')return;
        if(r.mode!=='edit'){
+         if(siteAccessHandoverV2&&r.forced){siteAccessForceExit('마스터 강제종료로 편집권이 회수되었습니다.\n저장하지 않은 자료는 서버에 반영되지 않을 수 있습니다.');return;}
          // 서버 응답이 도착했을 때 실제 편집권이 없으면 즉시 쓰기를 차단한다.
          siteAccessMode='lost';siteAccessRender();siteAccessStopPulse();
          let recovered=null;
@@ -11226,6 +11364,7 @@ function siteAccessStartPulse(){
          siteOriginalGoSiteHome();siteAccessRender();
          return;
        }
+       if(siteAccessHandoverV2&&r.forcePending)siteAccessShowForceNotice(r);
        if(r.message&&r.message.id!==siteAccessLastRequest){
          siteAccessLastRequest=r.message.id;
          await siteShowDialog('작업종료 요청 도착',`[${r.message.from}]가 [${r.message.to}]에게 작업종료를 요청합니다.\n\n메모 : ${r.message.memo}\n\n보고서를 저장한 뒤 이 창을 닫아주세요.`,false,[{value:'ok',label:'확인',primary:true}]);
@@ -11233,7 +11372,7 @@ function siteAccessStartPulse(){
      }
    }catch(e){console.warn('현장 접속 확인 실패:',e.message);}
    finally{siteAccessPulseInFlight=false;}
- },16000);
+ },siteAccessHandoverV2?60000:16000);
 }
 async function siteOpenRequest(){
  if(siteAccessMode!=='readonly'||!siteAccessOwner||!siteAccessProject||!siteAccessCanRequest(siteAccessProject))return;
@@ -11249,7 +11388,8 @@ async function siteMasterForce(targetId){
  if(!confirm('선택한 기기의 현장 접속을 강제로 종료할까요?\n기기 차단 또는 기존 데이터 삭제는 하지 않습니다.'))return;
  try{
    const r=await publicPost('siteLockMasterForce',authPayload({masterPassword:pw,targetDeviceId:targetId}),25000);
-   setDeviceAdminStatus(r.ended?'접속상태 강제종료: '+r.projects.join(', '):'이 기기가 점유한 현장이 없습니다.');
+   setDeviceAdminStatus(r.pending?'3분 저장 안내를 요청했습니다: '+(r.projects||[]).join(', '):(r.ended?'접속상태 강제종료: '+r.projects.join(', '):'이 기기가 점유한 현장이 없습니다.'));
+   if(r.pending){if(siteAccessHandoverV2&&r.projects?.includes(siteAccessProject)&&siteAccessMode==='readonly')siteAccessStartHandoverWait(siteAccessProject);await loadDeviceAdminList();return;}
    if(r.ended&&Array.isArray(r.projects)&&r.projects.includes(siteAccessProject)&&siteAccessMode==='readonly'){
      // 강제종료 '확인' 자체가 편집권을 탈취하지 않으며, 서버에서 새로운 접속권을 받아야 합니다.
      try{
@@ -11284,6 +11424,7 @@ window.addEventListener('DOMContentLoaded',async()=>{
    // 수동 새로고침에서 동일 안내를 재표시하지 않습니다.
    siteAccessProject=project;siteAccessMode=r.mode;siteAccessOwner=r.owner||'';
    siteAccessRender();siteAccessStartPulse();
+   if(siteAccessHandoverV2&&r.mode==='readonly'&&isMasterDevice()&&sessionStorage.getItem('urigongMasterHandoverWait')===project)siteAccessStartHandoverWait(project);
  }catch(e){siteAccessMode='blocked';siteAccessRender();await siteShowDialog('현장 접속 실패','공용저장소에 연결할 수 없습니다.\n'+e.message+'\n기존 데이터를 보호하기 위해 현장 진입을 중단했습니다.');siteOriginalGoSiteHome();siteAccessRender()}
 });
 </script>
