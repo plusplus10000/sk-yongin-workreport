@@ -2762,6 +2762,27 @@ body>header #urigongSafetyPlanLink.urigong-links-control,
   body.urigong-shortcut-master #mobileDrawer #urigongSafetyPlanLinkMobile.urigong-links-control{display:block!important}
 }
 </style>
+<style id="urigongHealthStyle">
+/* 보건관리현황 카드에만 적용: 기존 입력/미리보기/통계 레이아웃은 변경하지 않습니다. */
+#writePage .health-status-card .health-section{margin:9px 0 4px;font-size:12px;font-weight:750;color:#243e58}
+#writePage .health-status-card .health-entry-row{display:grid;gap:7px;align-items:end;width:100%;min-width:0}
+#writePage .health-status-card .health-vulnerable-row{grid-template-columns:68px 68px minmax(0,1fr)}
+#writePage .health-status-card .health-medicine-row{grid-template-columns:62px 62px 62px minmax(0,1fr)}
+#writePage .health-status-card .health-entry-field{display:flex;flex-direction:column;gap:3px;min-width:0;font-size:11px;color:#415065}
+#writePage .health-status-card .health-entry-field input,
+#writePage .health-status-card .health-entry-field textarea{box-sizing:border-box;width:100%;min-width:0;font-size:12px;padding:6px 7px;border:1px solid #d5dee8;border-radius:6px;background:#fff;color:#243446}
+#writePage .health-status-card .health-entry-field input{height:33px}
+#writePage .health-status-card .health-entry-field input[type=number]{padding-right:2px}
+#writePage .health-status-card .health-entry-field textarea{resize:vertical;min-height:43px}
+#writePage .health-status-card .health-note-field{margin-top:5px}
+@media(max-width:520px){
+ #writePage .health-status-card .health-entry-row{gap:5px}
+ #writePage .health-status-card .health-vulnerable-row{grid-template-columns:60px 60px minmax(0,1fr)}
+ #writePage .health-status-card .health-medicine-row{grid-template-columns:54px 54px 54px minmax(0,1fr)}
+ #writePage .health-status-card .health-entry-field{font-size:10px}
+ #writePage .health-status-card .health-entry-field input{padding-left:4px;font-size:11px}
+}
+</style>
 </head>
 <body class="locked site-home-mode">
 <!-- 독립된 최초 서버 조회 안내: 기존 작성 영역 및 그 순서는 변경하지 않습니다. -->
@@ -3068,8 +3089,26 @@ document.addEventListener('DOMContentLoaded',()=>{
 <div class="card work-flow-item work-today-card"><div class="title"><span><span class="n">3</span>금일 작업 내용</span><button class="btn primary" onclick="addArea()">+ 구역 추가</button></div><div id="areas"></div></div>
 <div class="card tomorrow-work-card work-flow-item"><div class="title"><span><span class="n">4</span>명일 작업 내용</span><span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><button class="btn" type="button" onclick="copyTodayToTomorrow()">금일작업내용 복사하기</button><button class="btn primary" onclick="addTomorrowArea()">+ 구역 추가</button></span></div><div id="tomorrowAreas"></div></div>
 
-</div><div class="input-col middle-col"><div class="card work-flow-item work-equipment-card"><div class="title"><span><span class="n">5</span>장비</span><button class="btn primary" onclick="addEquipment()">+ 장비 추가</button></div><table><thead><tr><th>장비명</th><th>수량(대)</th><th>비고</th><th>삭제</th></tr></thead><tbody id="equipments"></tbody></table></div>
-<div class="card work-flow-item work-manager-card"><div class="title"><span><span class="n">6</span>담당자</span><button class="btn primary" onclick="addManager()">+ 담당자 추가</button></div><div class="manager-scroll"><table class="manager-table"><colgroup><col class="manager-visibility-col"><col class="manager-attendance-col"><col class="manager-name-col"><col class="manager-role-col"><col class="manager-phone-col"><col class="manager-action-col"></colgroup><thead><tr><th class="manager-sns-heading">SNS</th><th>공사일보</th><th>이름</th><th>직책</th><th>전화번호</th><th>관리</th></tr></thead><tbody id="managers"></tbody></table></div></div>
+<div class="card health-status-card work-flow-item"><div class="title"><span><span class="n">5</span>보건관리현황</span></div>
+  <div class="health-section">1. 취약근로자 출력현황</div>
+  <div class="health-entry-row health-vulnerable-row">
+    <label class="health-entry-field">총원(명)<input type="number" min="0" max="9999" inputmode="numeric" id="healthVulnerableTotal" oninput="urigongHealthChange('vulnerableTotal',this.value)"></label>
+    <label class="health-entry-field">관리자(명)<input type="number" min="0" max="9999" inputmode="numeric" id="healthManagerCount" oninput="urigongHealthChange('managerCount',this.value)"></label>
+    <label class="health-entry-field">작업위치<input type="text" id="healthWorkLocation" placeholder="예: WWT B1F" oninput="urigongHealthChange('workLocation',this.value)"></label>
+  </div>
+  <div class="health-section">2. 복용약 확인</div>
+  <div class="health-entry-row health-medicine-row">
+    <label class="health-entry-field">대상(명)<input type="number" min="0" max="9999" inputmode="numeric" id="healthMedTarget" oninput="urigongHealthChange('medTarget',this.value)"></label>
+    <label class="health-entry-field">완료(명)<input type="number" min="0" max="9999" inputmode="numeric" id="healthMedDone" oninput="urigongHealthChange('medDone',this.value)"></label>
+    <label class="health-entry-field">미복용(명)<input type="number" min="0" max="9999" inputmode="numeric" id="healthMedMiss" oninput="urigongHealthChange('medMiss',this.value)"></label>
+    <label class="health-entry-field">미복용 사유<input type="text" id="healthMedReason" placeholder="사유 입력" oninput="urigongHealthChange('medReason',this.value)"></label>
+  </div>
+  <div class="health-section">3. 특이사항 및 조치내용</div>
+  <label class="health-entry-field health-note-field">특이사항<textarea id="healthSpecial" rows="2" placeholder="없음" oninput="urigongHealthChange('special',this.value)"></textarea></label>
+</div>
+
+</div><div class="input-col middle-col"><div class="card work-flow-item work-equipment-card"><div class="title"><span><span class="n">6</span>장비</span><button class="btn primary" onclick="addEquipment()">+ 장비 추가</button></div><table><thead><tr><th>장비명</th><th>수량(대)</th><th>비고</th><th>삭제</th></tr></thead><tbody id="equipments"></tbody></table></div>
+<div class="card work-flow-item work-manager-card"><div class="title"><span><span class="n">7</span>담당자</span><button class="btn primary" onclick="addManager()">+ 담당자 추가</button></div><div class="manager-scroll"><table class="manager-table"><colgroup><col class="manager-visibility-col"><col class="manager-attendance-col"><col class="manager-name-col"><col class="manager-role-col"><col class="manager-phone-col"><col class="manager-action-col"></colgroup><thead><tr><th class="manager-sns-heading">SNS</th><th>공사일보</th><th>이름</th><th>직책</th><th>전화번호</th><th>관리</th></tr></thead><tbody id="managers"></tbody></table></div></div>
 
 </div><div class="input-col extra-col"></div>
 <div class="desktop-preview"><div class="card"><div class="title preview-title-row"><span class="preview-title-text">미리보기</span><span class="preview-tabs" role="tablist" aria-label="미리보기 형식"><button type="button" class="preview-tab" id="slackTab" role="tab" aria-selected="false" onclick="selectPreviewTab('slack')">Slack</button><button type="button" class="preview-tab active" id="reportTab" role="tab" aria-selected="true" onclick="selectPreviewTab('weekly')">주간</button><button type="button" class="preview-tab" id="lunchTab" role="tab" aria-selected="false" onclick="selectPreviewTab('lunch')">중식OT</button><button type="button" class="preview-tab" id="overtimeTab" role="tab" aria-selected="false" onclick="selectPreviewTab('overtime')">연장</button></span><button class="btn preview-copy-btn" onclick="copyPreview()">복사하기</button><button class="btn preview-toggle" type="button" title="미리보기 접기/펼치기" onclick="togglePreview()">◀</button></span></div><div id="preview" class="preview" contenteditable="true"></div><div id="slackFields" class="slack-extra-fields" style="display:none"><label>주요위험요소 <input id="slackRiskInput" type="text" oninput="saveSlackFields()" placeholder="주요위험요소"></label><label>특이사항 <input id="slackSpecialInput" type="text" oninput="saveSlackFields()" placeholder="특이사항"></label></div><div id="slackPreview" class="preview" role="tabpanel" contenteditable="true" style="display:none"></div></div></div></div></section>
@@ -4647,9 +4686,9 @@ function groupPreviewTodayWork(text, areas){
 function previewReportSection(tab){
   if(isNoWorkDay($('date')?.value))return '작업없음';
   const date=$('date')?.value||'',site=$('site')?.value||'',trade=$('trade')?.value||'';
-  if(tab==='weekly'&&currentWorkType==='weekly')return groupPreviewTodayWork(reportText(),state.areas);
-  if(tab==='lunch'&&currentWorkType==='lunch'&&!currentReportLocked)return groupPreviewTodayWork(reportText(),state.areas);
-  if(tab==='overtime'&&currentWorkType==='overtime')return groupPreviewTodayWork(reportText(),state.areas);
+  if(tab==='weekly'&&currentWorkType==='weekly')return urigongHealthPreview(groupPreviewTodayWork(reportText(),state.areas),state);
+  if(tab==='lunch'&&currentWorkType==='lunch'&&!currentReportLocked)return urigongHealthPreview(groupPreviewTodayWork(reportText(),state.areas),state);
+  if(tab==='overtime'&&currentWorkType==='overtime')return urigongHealthPreview(groupPreviewTodayWork(reportText(),state.areas),state);
   const currentRecord={state:state,bpa:getConfiguredBP(),start:$('start')?.value,end:$('end')?.value,workType:currentWorkType,overtimeNo:currentOvertimeNo,closed:currentReportLocked};
   const weekly=currentWorkType==='weekly'?currentRecord:(findModeDraft(date,site,trade,'weekly',0)||findSavedReport(date,site,trade,'weekly',0));
   const lunch=currentWorkType==='lunch'?currentRecord:(findModeDraft(date,site,trade,'lunch',0)||findSavedReport(date,site,trade,'lunch',0));
@@ -4682,7 +4721,7 @@ function previewReportSection(tab){
   lines.push('','4) 관리자');
   managers.filter(m=>Array.isArray(m)&&m[3]!==false&&m[4]===true&&[m[0],m[1],m[2]].some(x=>String(x||'').trim()))
     .forEach(m=>lines.push(`   - ${m[0]} ${m[1]} ${m[2]}`));
-  return groupPreviewTodayWork(lines.join('\n'),data.areas);
+  return urigongHealthPreview(groupPreviewTodayWork(lines.join('\n'),data.areas),data);
 }
 // 새 근무구분의 기본시간은 별도 지정. 기존 데이터/사용자 수정값은 덮어쓰지 않습니다.
 function urigongDefaultWorkHours(type){
@@ -7252,7 +7291,61 @@ function setWorkDateToday(){
   $('start').value='07:00';$('end').value='17:30';currentReportLocked=false;updatePreview();applyReportLockUI(false);autoSave();updateWorkModeTabs();
   lastLoadedWorkDate=el.value;
 }
-function render(){applyConfiguredBP();renderCompanies();renderEquipment();renderAreas();renderTomorrowAreas();renderManagers();updatePreview();applyReportLockUI(currentReportLocked);updateWorkModeTabs()}
+// 보건관리현황은 해당 날짜·작업유형의 보고서 state에만 저장합니다.
+// 데이터 탭 집계/Slack/공사일보 엑셀 저장 구조는 변경하지 않습니다.
+function urigongHealthData(s){
+  const data=(s&&s.healthStatus&&typeof s.healthStatus==='object')?s.healthStatus:{};
+  return {
+    vulnerableTotal:data.vulnerableTotal??0,
+    managerCount:data.managerCount??0,
+    workLocation:data.workLocation??'',
+    medTarget:data.medTarget??0,
+    medDone:data.medDone??0,
+    medMiss:data.medMiss??0,
+    medReason:data.medReason??'',
+    special:data.special??'없음'
+  };
+}
+function renderHealthStatus(){
+  const h=urigongHealthData(state);
+  const names={vulnerableTotal:'healthVulnerableTotal',managerCount:'healthManagerCount',workLocation:'healthWorkLocation',medTarget:'healthMedTarget',medDone:'healthMedDone',medMiss:'healthMedMiss',medReason:'healthMedReason',special:'healthSpecial'};
+  for(const [key,id] of Object.entries(names)){
+    const el=document.getElementById(id);
+    if(el)el.value=String(h[key]);
+  }
+}
+function urigongHealthChange(field,value){
+  if(!canEditActiveProject()||isCurrentStoredReportClosed()||isNoWorkDay($('date')?.value))return;
+  const numeric=['vulnerableTotal','managerCount','medTarget','medDone','medMiss'];
+  const h=urigongHealthData(state);
+  if(!(field in h))return;
+  h[field]=numeric.includes(field)?(value===''?'':Math.max(0,Math.floor(Number(value)||0))):String(value);
+  state.healthStatus=h;
+  updatePreview();
+  // 근무구분 전환 전에도 수정 중인 필드가 독립 초안에 남도록 보존합니다.
+  if(typeof stashModeDraft==='function')stashModeDraft();
+  if(typeof markLocalChanged==='function')markLocalChanged();
+}
+function urigongHealthPreview(text,reportState){
+  const h=urigongHealthData(reportState);
+  const count=v=>String(Math.max(0,Math.floor(Number(v)||0))).padStart(2,'0');
+  const sec=['[보건관리현황]',
+    '1. 취약근로자 출력현황',
+    `   - 취약근로자 총원: ${count(h.vulnerableTotal)}명`,
+    `   - 작업위치: ${String(h.workLocation).trim()||'-'}`,
+    `     관리자: ${count(h.managerCount)}명`,
+    '2. 복용약 확인',
+    `   - 대상: ${count(h.medTarget)}명`,
+    `   - 복용 완료: ${count(h.medDone)}명`,
+    `   - 미복용: ${count(h.medMiss)}명 (사유: ${String(h.medReason).trim()})`,
+    '3. 특이사항 및 조치내용',
+    `   - 특이사항: ${String(h.special).trim()||'없음'}`].join('\n');
+  const marker='\n4) 관리자';
+  const at=text.indexOf(marker);
+  return at>=0?text.slice(0,at)+'\n\n'+sec+'\n'+text.slice(at):text+'\n\n'+sec;
+}
+
+function render(){applyConfiguredBP();renderCompanies();renderEquipment();renderAreas();renderTomorrowAreas();renderManagers();renderHealthStatus();updatePreview();applyReportLockUI(currentReportLocked);updateWorkModeTabs()}
 // 주간/중식OT/연장은 각각 별도 보고서이며, 중식OT는 집계 대상이 아닙니다.
 // 중식OT 담당자는 최초 생성 시 주간에서 복사하고, 이후에는 중식OT 기록에 보관합니다.
 function reportText(){
