@@ -3089,7 +3089,9 @@ document.addEventListener('DOMContentLoaded',()=>{
 <div class="card work-flow-item work-today-card"><div class="title"><span><span class="n">3</span>금일 작업 내용</span><button class="btn primary" onclick="addArea()">+ 구역 추가</button></div><div id="areas"></div></div>
 <div class="card tomorrow-work-card work-flow-item"><div class="title"><span><span class="n">4</span>명일 작업 내용</span><span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><button class="btn" type="button" onclick="copyTodayToTomorrow()">금일작업내용 복사하기</button><button class="btn primary" onclick="addTomorrowArea()">+ 구역 추가</button></span></div><div id="tomorrowAreas"></div></div>
 
-<div class="card health-status-card work-flow-item"><div class="title"><span><span class="n">5</span>보건관리현황</span></div>
+
+
+</div><div class="input-col middle-col"><div class="card health-status-card work-flow-item"><div class="title"><span><span class="n">5</span>보건관리현황</span></div>
   <div class="health-section">1. 취약근로자 출력현황</div>
   <div class="health-entry-row health-vulnerable-row">
     <label class="health-entry-field">총원(명)<input type="number" min="0" max="9999" inputmode="numeric" id="healthVulnerableTotal" oninput="urigongHealthChange('vulnerableTotal',this.value)"></label>
@@ -3106,8 +3108,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   <div class="health-section">3. 특이사항 및 조치내용</div>
   <label class="health-entry-field health-note-field">특이사항<textarea id="healthSpecial" rows="2" placeholder="없음" oninput="urigongHealthChange('special',this.value)"></textarea></label>
 </div>
-
-</div><div class="input-col middle-col"><div class="card work-flow-item work-equipment-card"><div class="title"><span><span class="n">6</span>장비</span><button class="btn primary" onclick="addEquipment()">+ 장비 추가</button></div><table><thead><tr><th>장비명</th><th>수량(대)</th><th>비고</th><th>삭제</th></tr></thead><tbody id="equipments"></tbody></table></div>
+<div class="card work-flow-item work-equipment-card"><div class="title"><span><span class="n">6</span>장비</span><button class="btn primary" onclick="addEquipment()">+ 장비 추가</button></div><table><thead><tr><th>장비명</th><th>수량(대)</th><th>비고</th><th>삭제</th></tr></thead><tbody id="equipments"></tbody></table></div>
 <div class="card work-flow-item work-manager-card"><div class="title"><span><span class="n">7</span>담당자</span><button class="btn primary" onclick="addManager()">+ 담당자 추가</button></div><div class="manager-scroll"><table class="manager-table"><colgroup><col class="manager-visibility-col"><col class="manager-attendance-col"><col class="manager-name-col"><col class="manager-role-col"><col class="manager-phone-col"><col class="manager-action-col"></colgroup><thead><tr><th class="manager-sns-heading">SNS</th><th>공사일보</th><th>이름</th><th>직책</th><th>전화번호</th><th>관리</th></tr></thead><tbody id="managers"></tbody></table></div></div>
 
 </div><div class="input-col extra-col"></div>
@@ -11612,6 +11613,16 @@ window.addEventListener('DOMContentLoaded',async()=>{
         try{focus.focus({preventScroll:true});if(sel)focus.setSelectionRange(...sel)}catch(e){}
       }
     }
+    // ⑤ 보건관리현황은 ⑥ 장비와 항상 같은 열, 장비 바로 위에 둡니다.
+    // 기존 카드 자동 배치가 검색/이력 및 날짜 조회 시 재배치하더라도 순서를 유지합니다.
+    function placeHealthBeforeEquipment(){
+      const health=grid.querySelector('.health-status-card');
+      const equipment=cards[4];
+      if(!health||!equipment||!equipment.parentElement)return;
+      if(health.parentElement!==equipment.parentElement||health.nextElementSibling!==equipment){
+        equipment.parentElement.insertBefore(health,equipment);
+      }
+    }
     function run(){
       queued=false;
       if(moving)return;
@@ -11633,6 +11644,7 @@ window.addEventListener('DOMContentLoaded',async()=>{
           move(cuts);grid.classList.toggle('work-flow-three',three);
           partition=key;mode=three?'three':'two';
         }
+        placeHealthBeforeEquipment();
       }finally{moving=false}
     }
     function schedule(){if(queued)return;queued=true;window.requestAnimationFrame(run)}
