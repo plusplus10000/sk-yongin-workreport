@@ -7347,22 +7347,25 @@ function urigongHealthChange(field,value){
   if(typeof markLocalChanged==='function')markLocalChanged();
 }
 function urigongHealthPreview(text,reportState){
+  // 미리보기 보건양식만 변경: 4) 관리자 아래에 간결한 금일 취약근로자 현황을 표시합니다.
+  // 주간/중식OT/연장(철야) 공통 적용. 보건 원본 입력값/저장 구조는 그대로 유지합니다.
   const h=urigongHealthData(reportState);
-  const count=v=>String(Math.max(0,Math.floor(Number(v)||0))).padStart(2,'0');
-  const sec=['[보건관리현황]',
-    '1. 취약근로자 출력현황',
-    `   - 취약근로자 총원: ${count(h.vulnerableTotal)}명`,
-    `   - 작업위치: ${String(h.workLocation).trim()||'-'}`,
-    `     관리자: ${count(h.managerCount)}명`,
-    '2. 복용약 확인',
-    `   - 대상: ${count(h.medTarget)}명`,
-    `   - 복용 완료: ${count(h.medDone)}명`,
-    `   - 미복용: ${count(h.medMiss)}명 (사유: ${String(h.medReason).trim()})`,
-    '3. 특이사항 및 조치내용',
-    `   - 특이사항: ${String(h.special).trim()||'없음'}`].join('\n');
-  const marker='\n4) 관리자';
-  const at=text.indexOf(marker);
-  return at>=0?text.slice(0,at)+'\n\n'+sec+'\n'+text.slice(at):text+'\n\n'+sec;
+  const count=v=>String(Math.max(0,Math.floor(Number(v)||0)));
+  const iso=String($('date')?.value||'');
+  const parts=/^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  const dateText=parts?`${Number(parts[1])}년 ${Number(parts[2])}월 ${Number(parts[3])}일`:iso;
+  // 보고서에 표시되는 BP사명을 그대로 사용하여 미리보기 양식의 두 표기가 어긋나지 않게 합니다.
+  const bpMatch=String(text).match(/(?:^|\n)1\.BP사\s*:\s*([^\r\n]*)/);
+  const bpName=bpMatch?bpMatch[1].trim():getConfiguredBP();
+  const sec=[
+    `[금일 취약근로자 현황] ${dateText}`,
+    `BP사명: ${bpName}`,
+    `1. 취약근로자 총원: ${count(h.vulnerableTotal)}명`,
+    `2. 약 복용 대상자: ${count(h.medTarget)}명 중 ${count(h.medDone)}명 복용 확인`,
+    `3. 미복용 사유: ${String(h.medReason).trim()}`,
+    `4. 특이사항: ${String(h.special).trim()}`
+  ].join('\n');
+  return String(text).replace(/\s+$/,'')+'\n\n'+sec;
 }
 
 function render(){applyConfiguredBP();renderCompanies();renderEquipment();renderAreas();renderTomorrowAreas();renderManagers();renderHealthStatus();updatePreview();applyReportLockUI(currentReportLocked);updateWorkModeTabs()}
