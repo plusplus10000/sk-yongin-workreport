@@ -2763,35 +2763,33 @@ body>header #urigongSafetyPlanLink.urigong-links-control,
 }
 </style>
 <style id="urigongHealthStyle">
-/* ⑤ 보건관리현황: 세 항목을 카드 안에서 가로 한 줄로 압축. 데이터/저장/미리보기 로직 변경 없음. */
-#writePage .health-status-card .health-compact-row{
-  display:grid;grid-template-columns:minmax(0,1.23fr) minmax(0,1.57fr) minmax(0,.99fr);
-  gap:6px;align-items:end;width:100%;min-width:0;
+/* ⑤ 보건관리현황 작성란 전용: 제목 아래 4개 입력 필드를 한 줄로 표시합니다.
+   다른 카드의 배치, 보고서 저장, 서버 호출, 미리보기 양식은 변경하지 않습니다. */
+#writePage .health-status-card .health-compact-scroll{
+  max-width:100%;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;
 }
-#writePage .health-status-card .health-compact-group{display:grid;grid-template-rows:auto 1fr;gap:3px;min-width:0}
-#writePage .health-status-card .health-compact-group+.health-compact-group{border-left:1px solid #e0e8f1;padding-left:6px}
-#writePage .health-status-card .health-section{margin:0;font-size:10px;line-height:1.25;font-weight:750;color:#243e58;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#writePage .health-status-card .health-entry-row{display:grid;align-items:end;width:100%;min-width:0;gap:3px}
-#writePage .health-status-card .health-vulnerable-row{grid-template-columns:minmax(0,38px) minmax(0,43px) minmax(0,1fr)}
-#writePage .health-status-card .health-medicine-row{grid-template-columns:repeat(3,minmax(0,31px)) minmax(0,1fr)}
-#writePage .health-status-card .health-entry-field{display:flex;flex-direction:column;gap:2px;min-width:0;font-size:9px;line-height:1.1;color:#415065;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#writePage .health-status-card .health-compact-row{min-width:420px;width:100%;box-sizing:border-box}
+#writePage .health-status-card .health-section{
+  margin:0 0 5px;font-size:10px;line-height:1.25;font-weight:750;color:#243e58;
+}
+#writePage .health-status-card .health-simple-fields{
+  display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.25fr) minmax(0,1.8fr) minmax(0,1.8fr);
+  align-items:end;gap:6px;width:100%;min-width:0;
+}
+#writePage .health-status-card .health-entry-field{
+  display:flex;flex-direction:column;gap:3px;min-width:0;
+  font-size:10px;line-height:1.25;font-weight:750;color:#243e58;white-space:nowrap;
+}
 #writePage .health-status-card .health-entry-field input,
 #writePage .health-status-card .health-entry-field textarea{
-  box-sizing:border-box;width:100%;min-width:0;font-size:11px;line-height:1.2;
-  padding:4px 3px;border:1px solid #d5dee8;border-radius:5px;background:#fff;color:#243446;
+  box-sizing:border-box;width:100%;min-width:0;font-size:11px;line-height:1.2;font-weight:400;
+  padding:4px 5px;border:1px solid #d5dee8;border-radius:5px;background:#fff;color:#243446;
 }
 #writePage .health-status-card .health-entry-field input{height:28px}
 #writePage .health-status-card .health-entry-field input[type=number]{padding-right:0}
 #writePage .health-status-card .health-entry-field textarea{
   height:28px!important;min-height:28px!important;max-height:28px!important;
   resize:none;overflow-x:hidden;overflow-y:auto;white-space:pre-wrap;
-}
-#writePage .health-status-card .health-note-field{margin:0;min-width:0}
-/* 창이 매우 좁아질 때도 가로 한 줄을 유지하고 가로 스크롤로 전체 입력항목 접근 가능하게 처리. */
-#writePage .health-status-card .health-compact-scroll{max-width:100%;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
-#writePage .health-status-card .health-compact-row{min-width:420px}
-@media(max-width:520px){
-  #writePage .health-status-card .health-compact-row{min-width:420px}
 }
 </style>
 </head>
@@ -3104,28 +3102,14 @@ document.addEventListener('DOMContentLoaded',()=>{
 
 </div><div class="input-col middle-col"><div class="card health-status-card work-flow-item"><div class="title"><span><span class="n">5</span>보건관리현황</span></div>
   <div class="health-compact-scroll"><div class="health-compact-row">
-    <div class="health-compact-group">
-      <div class="health-section">1. 취약근로자 출력현황</div>
-      <div class="health-entry-row health-vulnerable-row">
-        <label class="health-entry-field">총원(명)<input type="number" min="0" max="9999" inputmode="numeric" id="healthVulnerableTotal" oninput="urigongHealthChange('vulnerableTotal',this.value)"></label>
-        <label class="health-entry-field">관리자(명)<input type="number" min="0" max="9999" inputmode="numeric" id="healthManagerCount" oninput="urigongHealthChange('managerCount',this.value)"></label>
-        <label class="health-entry-field">작업위치<input type="text" id="healthWorkLocation" placeholder="예: WWT B1F" oninput="urigongHealthChange('workLocation',this.value)"></label>
-      </div>
-    </div>
-    <div class="health-compact-group">
-      <div class="health-section">2. 복용약 확인</div>
-      <div class="health-entry-row health-medicine-row">
-        <label class="health-entry-field">대상(명)<input type="number" min="0" max="9999" inputmode="numeric" id="healthMedTarget" oninput="urigongHealthChange('medTarget',this.value)"></label>
-        <label class="health-entry-field">완료(명)<input type="number" min="0" max="9999" inputmode="numeric" id="healthMedDone" oninput="urigongHealthChange('medDone',this.value)"></label>
-        <label class="health-entry-field">미복용(명)<input type="number" min="0" max="9999" inputmode="numeric" id="healthMedMiss" oninput="urigongHealthChange('medMiss',this.value)"></label>
-        <label class="health-entry-field">미복용 사유<input type="text" id="healthMedReason" placeholder="사유 입력" oninput="urigongHealthChange('medReason',this.value)"></label>
-      </div>
-    </div>
-    <div class="health-compact-group">
-      <div class="health-section">3. 특이사항 및 조치내용</div>
-      <label class="health-entry-field health-note-field">특이사항<textarea id="healthSpecial" rows="1" placeholder="없음" oninput="urigongHealthChange('special',this.value)"></textarea></label>
-    </div>
-  </div></div>
+  <div class="health-section">1. 취약근로자 출력현황</div>
+  <div class="health-simple-fields">
+    <label class="health-entry-field">총원(명)<input type="number" min="0" max="9999" inputmode="numeric" id="healthVulnerableTotal" oninput="urigongHealthChange('vulnerableTotal',this.value)"></label>
+    <label class="health-entry-field">복용완료(명)<input type="number" min="0" max="9999" inputmode="numeric" id="healthMedDone" oninput="urigongHealthChange('medDone',this.value)"></label>
+    <label class="health-entry-field">미복용 사유<input type="text" id="healthMedReason" placeholder="사유 입력" oninput="urigongHealthChange('medReason',this.value)"></label>
+    <label class="health-entry-field">특이사항<textarea id="healthSpecial" rows="1" placeholder="없음" oninput="urigongHealthChange('special',this.value)"></textarea></label>
+  </div>
+</div></div>
 </div>
 <div class="card work-flow-item work-equipment-card"><div class="title"><span><span class="n">6</span>장비</span><button class="btn primary" onclick="addEquipment()">+ 장비 추가</button></div><table><thead><tr><th>장비명</th><th>수량(대)</th><th>비고</th><th>삭제</th></tr></thead><tbody id="equipments"></tbody></table></div>
 <div class="card work-flow-item work-manager-card"><div class="title"><span><span class="n">7</span>담당자</span><button class="btn primary" onclick="addManager()">+ 담당자 추가</button></div><div class="manager-scroll"><table class="manager-table"><colgroup><col class="manager-visibility-col"><col class="manager-attendance-col"><col class="manager-name-col"><col class="manager-role-col"><col class="manager-phone-col"><col class="manager-action-col"></colgroup><thead><tr><th class="manager-sns-heading">SNS</th><th>공사일보</th><th>이름</th><th>직책</th><th>전화번호</th><th>관리</th></tr></thead><tbody id="managers"></tbody></table></div></div>
@@ -7319,7 +7303,7 @@ function urigongHealthData(s){
     vulnerableTotal:data.vulnerableTotal??0,
     managerCount:data.managerCount??0,
     workLocation:data.workLocation??'',
-    medTarget:data.medTarget??0,
+    medTarget:data.vulnerableTotal??0, // 복용 대상자 = 취약근로자 총원 (기존 데이터 호환 유지)
     medDone:data.medDone??0,
     medMiss:data.medMiss??0,
     medReason:data.medReason??'',
@@ -7340,6 +7324,7 @@ function urigongHealthChange(field,value){
   const h=urigongHealthData(state);
   if(!(field in h))return;
   h[field]=numeric.includes(field)?(value===''?'':Math.max(0,Math.floor(Number(value)||0))):String(value);
+  if(field==='vulnerableTotal')h.medTarget=h.vulnerableTotal; // 미리보기 1번·2번 대상 인원을 동일하게 유지
   state.healthStatus=h;
   updatePreview();
   // 근무구분 전환 전에도 수정 중인 필드가 독립 초안에 남도록 보존합니다.
