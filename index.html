@@ -8980,8 +8980,8 @@ async function exportConstructionDaily(mode){
   const w=wk?.state||empty;
   // 신호수는 별도 직종으로 집계하고, 기존 '유도 및 화기'는 새 표기명으로 합산합니다.
   const aliases={'관리자':'현장관리자','기계설치':'기계공','유도원':'유도원,화기감시자','화기감시자':'유도원,화기감시자','유도 및 화기':'유도원,화기감시자','신호수,화기감시자':'유도원,화기감시자','신호수, 화기감시자':'유도원,화기감시자','신입':'일반공'};
-  const jobs=['현장관리자','기계공','배관공','용접공','유도원,화기감시자','일반공','전기공','계장공','시운전','장비기사','비계설치공','신호수'];
-  function byJobs(reports){const ans={};for(const r of reports){for(const c of r.state?.companies||[]){for(const [name,qty] of Object.entries(c.jobs||{})){const key=aliases[name]||name;ans[key]=(ans[key]||0)+(Number(qty)||0)}}}return ans}
+  const jobs=['현장관리자','기계공','배관공','용접공','유도원,화기감시자','일반공','전기공','계장공','시운전','장비기사','비계설치공','신호수','기타'];
+  function byJobs(reports){const ans={};for(const r of reports){for(const c of r.state?.companies||[]){for(const [name,qty] of Object.entries(c.jobs||{})){const normalized=aliases[name]||name;const key=jobs.includes(normalized)?normalized:'기타';ans[key]=(ans[key]||0)+(Number(qty)||0)}}}return ans}
   function keyEquip(e){const n=String(e.name||'').toLowerCase().replace(/\s/g,'');const spec=String(e.note||e.remark||e.spec||'').toLowerCase();if(n.includes('크레인')){const m=(n+' '+spec).match(/(13|25|4)\s*(ton|톤|t)\b/);return m?'crane-'+m[1]:'crane-unknown'}if(n.includes('지게차'))return 'forklift';if(/table.?lift|t\/l|^tl\b|고소작업대|테이블리프트/.test(n))return 'lift';if(n.includes('펌프카'))return 'pump';if(n.includes('레미콘'))return 'mixer';return null}
   function byEquip(reports){const ans={};for(const r of reports)for(const e of r.state?.equipment||[]){const key=keyEquip(e);if(key)ans[key]=(ans[key]||0)+(Number(e.qty)||0)}return ans}
   const pw=byJobs(previous.filter(r=>r.workType!=='overtime')),po=byJobs(previous.filter(r=>r.workType==='overtime'));
@@ -8989,7 +8989,7 @@ async function exportConstructionDaily(mode){
   const pe=byEquip(previous),we=byEquip(wk?[wk]:[]),oe=byEquip(overtime);
   // 데이터 메뉴에서 마스터가 입력한 강제이월을 기존 전일 실적에 한 번만 합산합니다.
   // 강제이월에는 주간/연장 구분이 없으므로 인원은 전일 주간 칸에 포함합니다.
-  for(const [name,amount] of Object.entries(constructionReportCarryJobs(site,trade,aliases)))pw[name]=(pw[name]||0)+amount;
+  for(const [name,amount] of Object.entries(constructionReportCarryJobs(site,trade,aliases))){const key=jobs.includes(name)?name:'기타';pw[key]=(pw[key]||0)+amount;}
   for(const [name,amount] of Object.entries(constructionReportCarryEquip(site,trade,keyEquip)))pe[name]=(pe[name]||0)+amount;
   const zip=await JSZip.loadAsync(Uint8Array.from(atob(constructionDailyTemplate),c=>c.charCodeAt(0)));
   const path='xl/worksheets/sheet1.xml', raw=await zip.file(path).async('string'),doc=new DOMParser().parseFromString(raw,'application/xml');
@@ -9053,14 +9053,17 @@ async function exportConstructionDaily(mode){
   // 착공일은 원본 양식 2026-01-26 기준. 착공일 포함 공정일수
   const start='2026-01-26';put('D6',Math.max(0,Math.round((Date.parse(date+'T00:00:00Z')-Date.parse(start+'T00:00:00Z'))/86400000)+1));
   jobs.forEach((j,i)=>{const row=29+i;put('C'+row,pw[j]||0);put('D'+row,po[j]||0);put('E'+row,tw[j]||0);put('F'+row,to[j]||0)});
-  // 인력표 33행 표기 변경, 비어 있던 40행에 신호수 추가. 기존 수식/합계 42행은 유지.
+  // 엑셀 인력표: 신호수 아래의 빈 41행은 '기타'로 사용. 기존 합계 42행은 그대로 유지.
   put('A33','유도원,화기감시자');
   put('A40','신호수');
-  for(const col of ['A','B','C','D','E','F','G'])cell(col+'40').setAttribute('s',cell(col+'39').getAttribute('s')||'0');
-  const signalTotalCell=cell('G40');
-  let signalFormula=Array.from(signalTotalCell.children).find(n=>n.localName==='f');
-  if(!signalFormula){signalFormula=doc.createElementNS(ns,'f');signalTotalCell.insertBefore(signalFormula,signalTotalCell.firstChild);}
-  signalFormula.textContent='SUM(C40:F40)';
+  put('A41','기타');
+  for(const row of [40,41]){
+    for(const col of ['A','B','C','D','E','F','G'])cell(col+row).setAttribute('s',cell(col+'39').getAttribute('s')||'0');
+    const totalCell=cell('G'+row);
+    let formula=Array.from(totalCell.children).find(n=>n.localName==='f');
+    if(!formula){formula=doc.createElementNS(ns,'f');totalCell.insertBefore(formula,totalCell.firstChild);}
+    formula.textContent='SUM(C'+row+':F'+row+')';
+  }
   // 장비 사양은 일보에 규격이 없으면 임의 배분하지 않고 첫 크레인 줄에만 합계 표시
   const craneUnknown=(x)=>Object.entries(x).filter(([k])=>k.startsWith('crane-')).reduce((a,[k,n])=>a+n,0);
   const ek=['crane-13','crane-25','crane-4','forklift','lift','pump','mixer'];
